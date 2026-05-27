@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    environment:
+      - DATABASE_URL=postgresql://hatchagotchi:hatchagotchi@postgres:5432/hatchagotchi
+      # Ollama runs natively on your Mac — host.docker.internal reaches it from inside Docker
+      - OLLAMA_URL=http://host.docker.internal:11434
+      - REDIS_URL=redis://redis:6379
+      - NODE_ENV=development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/.next
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: hatchagotchi
+      POSTGRES_USER: hatchagotchi
+      POSTGRES_PASSWORD: hatchagotchi
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./supabase/migrations/001_pets.sql:/docker-entrypoint-initdb.d/001_pets.sql
+      - ./supabase/migrations/002_memories.sql:/docker-entrypoint-initdb.d/002_memories.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hatchagotchi -d hatchagotchi"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+volumes:
+  postgres_data:
+  redis_data:
